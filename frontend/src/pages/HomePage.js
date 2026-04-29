@@ -11,12 +11,15 @@ function HomePage() {
   const [newOption, setNewOption] = useState('');
   const [isSpinning, setIsSpinning] = useState(false);
   const [result, setResult] = useState(null);
-  const [finalRotation, setFinalRotation] = useState(0);
+  const [targetRotation, setTargetRotation] = useState(0);
   const [presetTemplates, setPresetTemplates] = useState([]);
   const [userTemplates, setUserTemplates] = useState([]);
   const [templateName, setTemplateName] = useState('');
   const [currentTemplateName, setCurrentTemplateName] = useState('自定义');
   const { user } = useAuth();
+  
+  const pendingResultRef = useRef(null);
+  const pendingTemplateNameRef = useRef(null);
 
   useEffect(() => {
     fetchTemplates();
@@ -58,7 +61,7 @@ function HomePage() {
     setResult(null);
   };
 
-  const calculateWinningIndex = useCallback((winningOption) => {
+  const calculateTargetRotation = useCallback((winningOption) => {
     const index = options.indexOf(winningOption);
     const segmentAngle = 360 / options.length;
     const targetAngle = index * segmentAngle + segmentAngle / 2;
@@ -67,15 +70,13 @@ function HomePage() {
     let rotation = pointerAngle - targetAngle;
     if (rotation < 0) rotation += 360;
     
-    rotation += 360 * 5;
-    
     return rotation;
   }, [options]);
 
-  const saveHistory = async (resultValue) => {
+  const saveHistory = async (resultValue, templateNameToSave) => {
     try {
       await axios.post(`${API_BASE_URL}/history`, {
-        template_name: currentTemplateName,
+        template_name: templateNameToSave,
         options: options,
         result: resultValue
       });
@@ -94,28 +95,35 @@ function HomePage() {
       const response = await axios.post(`${API_BASE_URL}/spin`, { options });
       const spinResult = response.data.result;
       
-      const rotation = calculateWinningIndex(spinResult);
-      setFinalRotation(rotation);
+      const rotation = calculateTargetRotation(spinResult);
+      
+      pendingResultRef.current = spinResult;
+      pendingTemplateNameRef.current = currentTemplateName;
+      
+      setTargetRotation(rotation);
       
     } catch (error) {
       console.error('抽奖失败:', error);
       const randomResult = options[Math.floor(Math.random() * options.length)];
-      const rotation = calculateWinningIndex(randomResult);
-      setFinalRotation(rotation);
+      const rotation = calculateTargetRotation(randomResult);
+      
+      pendingResultRef.current = randomResult;
+      pendingTemplateNameRef.current = currentTemplateName;
+      
+      setTargetRotation(rotation);
     }
   };
 
   const handleSpinComplete = () => {
-    const segmentAngle = 360 / options.length;
-    const normalizedRotation = ((finalRotation % 360) + 360) % 360;
-    const pointerAngle = 270;
-    const relativeAngle = ((pointerAngle - normalizedRotation) + 360) % 360;
-    const winningIndex = Math.floor(relativeAngle / segmentAngle) % options.length;
-    const winningOption = options[winningIndex];
+    const finalResult = pendingResultRef.current;
+    const templateNameToSave = pendingTemplateNameRef.current || '自定义';
     
-    setResult(winningOption);
+    setResult(finalResult);
     setIsSpinning(false);
     setCurrentTemplateName('自定义');
+    
+    pendingResultRef.current = null;
+    pendingTemplateNameRef.current = null;
     
     confetti({
       particleCount: 100,
@@ -125,7 +133,7 @@ function HomePage() {
     });
     
     if (user) {
-      saveHistory(winningOption);
+      saveHistory(finalResult, templateNameToSave);
     }
   };
 
@@ -177,7 +185,7 @@ function HomePage() {
             <Wheel
               options={options}
               isSpinning={isSpinning}
-              finalRotation={finalRotation}
+              targetRotation={targetRotation}
               onSpinComplete={handleSpinComplete}
             />
           )}
