@@ -11,7 +11,7 @@ function HomePage() {
   const [newOption, setNewOption] = useState('');
   const [isSpinning, setIsSpinning] = useState(false);
   const [result, setResult] = useState(null);
-  const [targetRotation, setTargetRotation] = useState(0);
+  const [winningIndex, setWinningIndex] = useState(null);
   const [presetTemplates, setPresetTemplates] = useState([]);
   const [userTemplates, setUserTemplates] = useState([]);
   const [templateName, setTemplateName] = useState('');
@@ -19,7 +19,7 @@ function HomePage() {
   const { user } = useAuth();
   
   const pendingResultRef = useRef(null);
-  const pendingTemplateNameRef = useRef(null);
+  const pendingTemplateNameRef = useRef('自定义');
 
   useEffect(() => {
     fetchTemplates();
@@ -40,12 +40,16 @@ function HomePage() {
     if (trimmed && !options.includes(trimmed)) {
       setOptions([...options, trimmed]);
       setNewOption('');
+      setCurrentTemplateName('自定义');
+      pendingTemplateNameRef.current = '自定义';
     }
   };
 
   const removeOption = (index) => {
     if (options.length > 2) {
       setOptions(options.filter((_, i) => i !== index));
+      setCurrentTemplateName('自定义');
+      pendingTemplateNameRef.current = '自定义';
     }
   };
 
@@ -58,20 +62,9 @@ function HomePage() {
   const selectTemplate = (template) => {
     setOptions([...template.options]);
     setCurrentTemplateName(template.name);
+    pendingTemplateNameRef.current = template.name;
     setResult(null);
   };
-
-  const calculateTargetRotation = useCallback((winningOption) => {
-    const index = options.indexOf(winningOption);
-    const segmentAngle = 360 / options.length;
-    const targetAngle = index * segmentAngle + segmentAngle / 2;
-    const pointerAngle = 270;
-    
-    let rotation = pointerAngle - targetAngle;
-    if (rotation < 0) rotation += 360;
-    
-    return rotation;
-  }, [options]);
 
   const saveHistory = async (resultValue, templateNameToSave) => {
     try {
@@ -90,27 +83,25 @@ function HomePage() {
     
     setIsSpinning(true);
     setResult(null);
+    setWinningIndex(null);
     
     try {
       const response = await axios.post(`${API_BASE_URL}/spin`, { options });
       const spinResult = response.data.result;
-      
-      const rotation = calculateTargetRotation(spinResult);
+      const winIndex = options.indexOf(spinResult);
       
       pendingResultRef.current = spinResult;
-      pendingTemplateNameRef.current = currentTemplateName;
       
-      setTargetRotation(rotation);
+      setWinningIndex(winIndex);
       
     } catch (error) {
       console.error('抽奖失败:', error);
-      const randomResult = options[Math.floor(Math.random() * options.length)];
-      const rotation = calculateTargetRotation(randomResult);
+      const winIndex = Math.floor(Math.random() * options.length);
+      const randomResult = options[winIndex];
       
       pendingResultRef.current = randomResult;
-      pendingTemplateNameRef.current = currentTemplateName;
       
-      setTargetRotation(rotation);
+      setWinningIndex(winIndex);
     }
   };
 
@@ -120,10 +111,8 @@ function HomePage() {
     
     setResult(finalResult);
     setIsSpinning(false);
-    setCurrentTemplateName('自定义');
     
     pendingResultRef.current = null;
-    pendingTemplateNameRef.current = null;
     
     confetti({
       particleCount: 100,
@@ -178,6 +167,11 @@ function HomePage() {
       <div className="card">
         <h2 className="card-title">
           🎯 决策助手
+          {currentTemplateName !== '自定义' && (
+            <span style={{ fontSize: '16px', fontWeight: 'normal', color: '#9ca3af' }}>
+              &nbsp;- {currentTemplateName}
+            </span>
+          )}
         </h2>
         
         <div className="wheel-container">
@@ -185,7 +179,7 @@ function HomePage() {
             <Wheel
               options={options}
               isSpinning={isSpinning}
-              targetRotation={targetRotation}
+              winningIndex={winningIndex}
               onSpinComplete={handleSpinComplete}
             />
           )}

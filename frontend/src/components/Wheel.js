@@ -8,12 +8,13 @@ const COLORS = [
 
 const degToRad = (deg) => (deg * Math.PI) / 180;
 
-function Wheel({ options, isSpinning, targetRotation, onSpinComplete, winningIndex }) {
+function Wheel({ options, isSpinning, winningIndex, onSpinComplete }) {
   const canvasRef = useRef(null);
   const animationRef = useRef(null);
   const startTimeRef = useRef(null);
   const startRotationRef = useRef(0);
   const currentRotationRef = useRef(0);
+  const isSpinningRef = useRef(false);
 
   const drawWheel = (rotationDeg) => {
     const canvas = canvasRef.current;
@@ -78,32 +79,44 @@ function Wheel({ options, isSpinning, targetRotation, onSpinComplete, winningInd
     ctx.fill();
   };
 
+  const calculateTargetRotation = (winIndex) => {
+    const segmentAngle = 360 / options.length;
+    
+    const currentCenterDeg = -90 + winIndex * segmentAngle + segmentAngle / 2;
+    
+    const targetCenterDeg = -90;
+    
+    let rotationNeeded = targetCenterDeg - currentCenterDeg;
+    
+    while (rotationNeeded < 0) {
+      rotationNeeded += 360;
+    }
+    
+    const fullRotations = 5 + Math.floor(Math.random() * 2);
+    const totalRotation = rotationNeeded + 360 * fullRotations;
+    
+    return totalRotation;
+  };
+
   useEffect(() => {
     drawWheel(currentRotationRef.current);
   }, [options]);
 
   useEffect(() => {
-    if (isSpinning && targetRotation !== undefined) {
+    if (isSpinning && winningIndex !== undefined && winningIndex !== null && !isSpinningRef.current) {
+      isSpinningRef.current = true;
       startRotationRef.current = currentRotationRef.current;
       startTimeRef.current = Date.now();
       
+      const targetRotation = calculateTargetRotation(winningIndex);
       const duration = 4000 + Math.random() * 2000;
-      
-      const startNormalized = startRotationRef.current % 360;
-      const targetNormalized = targetRotation % 360;
-      
-      let delta = targetNormalized - startNormalized;
-      if (delta < 0) delta += 360;
-      
-      const totalRotation = 360 * 5 + delta;
-      const finalRotation = startRotationRef.current + totalRotation;
       
       const animate = () => {
         const elapsed = Date.now() - startTimeRef.current;
         const progress = Math.min(elapsed / duration, 1);
         
         const easeOutCubic = 1 - Math.pow(1 - progress, 3);
-        const currentRotation = startRotationRef.current + (totalRotation * easeOutCubic);
+        const currentRotation = startRotationRef.current + (targetRotation * easeOutCubic);
         
         currentRotationRef.current = currentRotation;
         drawWheel(currentRotation);
@@ -111,8 +124,9 @@ function Wheel({ options, isSpinning, targetRotation, onSpinComplete, winningInd
         if (progress < 1) {
           animationRef.current = requestAnimationFrame(animate);
         } else {
-          currentRotationRef.current = finalRotation;
-          drawWheel(finalRotation);
+          currentRotationRef.current = startRotationRef.current + targetRotation;
+          drawWheel(currentRotationRef.current);
+          isSpinningRef.current = false;
           if (onSpinComplete) {
             onSpinComplete();
           }
@@ -127,7 +141,7 @@ function Wheel({ options, isSpinning, targetRotation, onSpinComplete, winningInd
         cancelAnimationFrame(animationRef.current);
       }
     };
-  }, [isSpinning, targetRotation]);
+  }, [isSpinning, winningIndex, options]);
 
   return (
     <div className="wheel-wrapper">
